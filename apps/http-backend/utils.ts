@@ -1,0 +1,1 @@
+export const Jwt_SECRET = process.env.JWT_SECRET! || "your-secret-key"; 

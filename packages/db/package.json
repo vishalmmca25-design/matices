@@ -1,10 +1,13 @@
 {
-  "name": "db",
+  "name": "@repo/db",
   "module": "index.ts",
   "type": "module",
   "private": true,
   "scripts": {
-    "typecheck": "bun check"
+    "typecheck": "bun check",
+    "genrate": "bunx prisma generate",
+    "migrate": "bunx prisma migrate dev",
+    "studio": "bunx prisma studio"
   },
   "devDependencies": {
     "@types/bun": "latest",
@@ -19,5 +22,8 @@
     "@prisma/client": "7.10.0",
     "dotenv": "^18.0.10",
     "pg": "^8.23.1"
+  },
+  "exports": {
+    "./client": "./index.ts"
   }
 }

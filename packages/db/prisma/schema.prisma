@@ -7,18 +7,30 @@ datasource db {
   provider = "postgresql"
 }
 
-enum FriendsStatus{
+enum FriendsStatus {
   PENDING
   ACCEPTED
   REJECTED
 }
 
-enum QuestionSign{
+enum QuestionSign {
   ADDITION
   SUBTRACTION
   MULTIPLICATION
   DIVISION
 }
+
+enum GamememberStatus {
+  won
+  lost
+}
+
+enum GameStatus {
+  running
+  searchingforplayers
+  ended
+}
+
 model User {
   id       String @id @default(uuid())
   email    String @unique
@@ -27,52 +39,54 @@ model User {
 
   rating          UserRating?
   gameMembers     GameMember[]
-  sentFriends     Friend[]     @relation("sender")
-  receivedFriends Friend[]     @relation("receiver")
-  Answers questionAnswer[]
-  
+  sentFriends     Friend[]         @relation("sender")
+  receivedFriends Friend[]         @relation("receiver")
+  Answers         questionAnswer[]
 }
 
 model Game {
-  id          String       @id @default(uuid())
+  id          String           @id @default(uuid())
   timeLimit   Int
   startedAt   DateTime
   endsAt      DateTime
   gameMembers GameMember[]
   questions   Question[]
   answers     questionAnswer[]
- 
+  satatus     GameStatus
 }
+
 model Question {
-  id       String @id @default(uuid())
-  question String
-  answer   String
-  gameId   String
-  opration1 Int
-  opration2 Int
-  sign     QuestionSign
-  game   Game   @relation(fields: [gameId], references: [id])
-  answers questionAnswer[]
+  id           String           @id @default(uuid())
+  question     String
+  answer       String
+  gameId       String
+  opration1    Int
+  opration2    Int
+  sign         QuestionSign
+  game         Game             @relation(fields: [gameId], references: [id])
+  answers      questionAnswer[]
   systemAnswer Int
 }
+
 model questionAnswer {
-  id         String @id @default(uuid())
+  id         String   @id @default(uuid())
   questionId String
   question   Question @relation(fields: [questionId], references: [id])
   userId     String
   user       User     @relation(fields: [userId], references: [id])
   answer     Int
   isCorrect  Boolean
-  game Game @relation(fields: [gameId], references: [id])
-  gameId String
+  game       Game     @relation(fields: [gameId], references: [id])
+  gameId     String
 }
 
 model GameMember {
-  id     String @id @default(uuid())
+  id     String           @id @default(uuid())
   gameId String
-  game   Game   @relation(fields: [gameId], references: [id])
+  game   Game             @relation(fields: [gameId], references: [id])
   userId String
-  user   User   @relation(fields: [userId], references: [id])
+  user   User             @relation(fields: [userId], references: [id])
+  Status GamememberStatus
 
   @@unique([gameId, userId])
 }
@@ -84,12 +98,12 @@ model UserRating {
 }
 
 model Friend {
-  id         String @id @default(uuid())
+  id         String        @id @default(uuid())
   status     FriendsStatus @default(PENDING)
   senderId   String
-  sender     User   @relation("sender", fields: [senderId], references: [id])
+  sender     User          @relation("sender", fields: [senderId], references: [id])
   receiverId String
-  receiver   User   @relation("receiver", fields: [receiverId], references: [id])
+  receiver   User          @relation("receiver", fields: [receiverId], references: [id])
 
   @@unique([senderId, receiverId])
 }
