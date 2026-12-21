@@ -1,50 +1,26 @@
 import { WebSocketServer, WebSocket } from "ws";
 import { prisma } from "@repo/db/client";
-import { verify, type JwtPayload } from "jsonwebtoken";
+import jwt, { type JwtPayload } from "jsonwebtoken";
+import type { User, Game, Question, ExtendedWs } from "./types.ts";
+import { genrateQuestions } from "./utils.ts";
 
 const wss = new WebSocketServer({ port: 8080 });
-
-export type User = {
-    id: string;
-    name: string;
-    ws: WebSocket
-};
-
-export type Question={
-    id:string;
-    opration1:number;
-    opration2:number;
-    sign :"  ADDITION "| 
-  "SUBTRACTION" | 
-  "MULTIPLICATION"| 
-  "DIVISION "
-};
-
-export type Answer={
-id:string
-answer:number;
-questionId:string;
-gameId:string
-}
-
-export type Game = {
-    id: string;
-     status: "searchingforplayers" | "running" | "ended";
-     adminId:string;   
-     members:User[] ;
-     questions: Question[];
-     answer:Answer[]
-};
-
-
-
+const currentquestion: Map<string, number> = new Map();
 const onlineUsers: Map<string, User> = new Map();
 const games = new Map<string, Game>();
+const allquestion: Map<string, Question[]> = new Map();
 
-type ExtendedWs = WebSocket & { userId: string }
+const hideAnswer = ({ answer, ...question }: Question) => question;
 
-wss.on("connection", async (ws: ExtendedWs, req) => {
+const sendOnlineUsers = () => {
+    const users = Array.from(onlineUsers.values(), ({ id, name }) => ({ id, name }));
+    wss.clients.forEach((wsALL) => {
+        wsALL.send(JSON.stringify({ type: "online_users", payload: { users } }));
+    });
+};
 
+wss.on("connection", async (socket, req) => {
+    const ws = socket as ExtendedWs;
     // https://url.com?token=YOUR_TOKEN
     const token = req.url?.split("?token=")[1];
 
@@ -56,11 +32,10 @@ wss.on("connection", async (ws: ExtendedWs, req) => {
     let decoded: JwtPayload;
 
     try {
-        decoded = verify(
+        decoded = jwt.verify(
             token,
-            process.env.JWT_SECRET || "secret-key"
+            process.env.JWT_SECRET || "your-secret-key"
         ) as JwtPayload;
-
     } catch (e) {
         ws.close();
         return;
@@ -77,46 +52,43 @@ wss.on("connection", async (ws: ExtendedWs, req) => {
         return;
     }
 
-    ws.userId = decoded.userId;
+    ws.userId = user.id;
 
-    onlineUsers.set(decoded.userId, {
+    onlineUsers.set(user.id, {
         name: user.username,
         ws,
         id: user.id,
     });
 
-    wss.clients.forEach((wsALL) => {
-        wsALL.send(JSON.stringify({
-            type: "online_users",
-            payload: {
-                users: Array.from(onlineUsers),
-            }
-        }));
-    });
+    sendOnlineUsers();
 
     ws.on("message", (event) => {
+        let parsedData;
+        try {
+            parsedData = JSON.parse(event.toString());
+        } catch (e) {
+            return;
+        }
 
-        const parsedData = JSON.parse(event.toString());
-
-        if (parsedData.type === "PLAY_GAME") {
-
-            const {} = parsedData.payload;
+        if (parsedData?.type === "PLAY_GAME") {
             let runningGame: Game | null = null;
 
-            for (const [gmeId, game] of games.entries()) {
+            for (const game of games.values()) {
+                // already waiting or playing
+                if (game.members.some((mem) => mem.id === user.id)) return;
+
                 if (game.status === "searchingforplayers") {
                     runningGame = game;
-                    break;
                 }
             }
 
             if (!runningGame) {
-                games.set({
+                const genId = crypto.randomUUID();
+
+                games.set(genId, {
+                    id: genId,
                     isStarted: false,
-                    members: [{
-                        id: user.id,
-                        name: user.username
-                    }],
+                    members: [{ id: user.id, name: user.username, ws }],
                     adminId: user.id,
                     status: "searchingforplayers",
                     questions: [],
@@ -128,25 +100,116 @@ wss.on("connection", async (ws: ExtendedWs, req) => {
 
                     wsALL.send(JSON.stringify({
                         type: "GAME_REQUEST",
-                        payload: {
-                            username: user.username,
-                        }
+                        payload: { genId }
                     }));
                 });
+
                 return;
             }
 
-            const currentGameFetched=games.get(runningGame.id);
-                  currentGameFetched.members.push({
+            const gameId = runningGame.id;
 
-                  id:user.id,
-                  name:user.username,
-                  ws
-                  });
+            runningGame.members.push({ id: user.id, name: user.username, ws });
+            runningGame.questions = genrateQuestions();
+            allquestion.set(gameId, runningGame.questions);
+            runningGame.status = "running";
+            runningGame.isStarted = true;
 
+            const firstQuestion = hideAnswer(runningGame.questions[0]!);
+
+            runningGame.members.forEach((mem) => {
+                currentquestion.set(`game:${gameId}.user:${mem.id}`, 0);
+                mem.ws.send(JSON.stringify({
+                    type: "Game_ACCEPTED",
+                    payload: { genId: gameId, firstQuestion }
+                }));
+            });
+        }
+
+        if (parsedData?.type === "SUBMIT_ANSWER") {
+            const { genId, questionId, answer } = parsedData.payload ?? {};
+            const existingGame = games.get(genId);
+            const key = `game:${genId}.user:${user.id}`;
+            const currentQuestionIndex = currentquestion.get(key);
+
+            // also rejects users who are not in this game
+            if (!existingGame || currentQuestionIndex === undefined) {
+                ws.close();
+                return;
+            }
+
+            const storedQuestions = allquestion.get(existingGame.id)!;
+            const existingQuestion = storedQuestions[currentQuestionIndex];
+
+            if (!existingQuestion || existingQuestion.id !== questionId) {
+                ws.close();
+                return;
+            }
+
+            // tolerance so that 3.33 is accepted for 10 / 3
+            const isCorrect = Math.abs(Number(answer) - existingQuestion.answer) < 0.01;
+
+            existingGame.answers.push({
+                id: crypto.randomUUID(),
+                userId: user.id,
+                questionId,
+                answer: String(answer),
+                isCorrect,
+            });
+
+            // wrong answer: stay on the same question
+            if (!isCorrect) {
+                ws.send(JSON.stringify({ type: "WRONG_ANSWER", payload: { questionId } }));
+                return;
+            }
+
+            const nextIndex = currentQuestionIndex + 1;
+            const nextQuestion = storedQuestions[nextIndex];
+            currentquestion.set(key, nextIndex);
+
+            existingGame.members.forEach((mem) => {
+                if (!nextQuestion) {
+                    // first player to finish all questions wins
+                    mem.ws.send(JSON.stringify({
+                        type: "GAME_OVER",
+                        payload: { genId, winnerId: user.id }
+                    }));
+                    currentquestion.delete(`game:${genId}.user:${mem.id}`);
+                } else if (mem.id === user.id) {
+                    mem.ws.send(JSON.stringify({
+                        type: "NEXT_QUESTION",
+                        payload: { genId, question: hideAnswer(nextQuestion) }
+                    }));
+                } else {
+                    mem.ws.send(JSON.stringify({
+                        type: "OPPONENT_PROGRESS",
+                        payload: { genId, userId: user.id, solved: nextIndex }
+                    }));
+                }
+            });
+
+            if (!nextQuestion) {
+                existingGame.status = "completed";
+                games.delete(genId);
+                allquestion.delete(genId);
+            }
         }
     });
 
-  
+    ws.on("close", () => {
+        for (const game of games.values()) {
+            if (!game.members.some((mem) => mem.ws === ws)) continue;
 
+            game.members.forEach((mem) => {
+                currentquestion.delete(`game:${game.id}.user:${mem.id}`);
+                if (mem.ws !== ws) {
+                    mem.ws.send(JSON.stringify({ type: "OPPONENT_LEFT", payload: { genId: game.id } }));
+                }
+            });
+            games.delete(game.id);
+            allquestion.delete(game.id);
+        }
+        if (onlineUsers.get(user.id)?.ws === ws) onlineUsers.delete(user.id);
+        sendOnlineUsers();
+    });
 });
