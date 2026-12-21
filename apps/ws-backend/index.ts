@@ -18,10 +18,33 @@ const sendOnlineUsers = () => {
         wsALL.send(JSON.stringify({ type: "online_users", payload: { users } }));
     });
 };
+const GAME_MS = 60_000;
+
+function finishGame(genId: string) {
+    const game = games.get(genId);
+    if (!game) return; // already ended, or a player left
+
+    const scores = game.members.map((mem) => ({
+        id: mem.id,
+        score: game.answers.filter((a) => a.userId === mem.id && a.isCorrect).length,
+    }));
+    const best = Math.max(...scores.map((s) => s.score));
+    const leaders = scores.filter((s) => s.score === best);
+    const winnerId = leaders.length === 1 ? leaders[0]!.id : null;
+
+    game.members.forEach((mem) => {
+        mem.ws.send(JSON.stringify({ type: "GAME_OVER", payload: { genId, winnerId, scores } }));
+        currentquestion.delete(`game:${genId}.user:${mem.id}`);
+    });
+
+    game.status = "completed";
+    games.delete(genId);
+    allquestion.delete(genId);
+}
 
 wss.on("connection", async (socket, req) => {
     const ws = socket as ExtendedWs;
-    // https://url.com?token=YOUR_TOKEN
+    // https://url.com?token
     const token = req.url?.split("?token=")[1];
 
     if (!token) {
@@ -124,6 +147,8 @@ wss.on("connection", async (socket, req) => {
                     payload: { genId: gameId, firstQuestion }
                 }));
             });
+
+            setTimeout(() => finishGame(gameId), GAME_MS);
         }
 
         if (parsedData?.type === "SUBMIT_ANSWER") {

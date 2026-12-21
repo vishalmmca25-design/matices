@@ -4,9 +4,7 @@ import { getMe, login, register, type Me } from "./api";
 import { useDuel } from "./useDuel";
 import "./styles.css";
 
-const TOTAL = 60;
 const SIGNS: Record<string, string> = { ADDITION: "+", SUBTRACTION: "−", MULTIPLICATION: "×", DIVISION: "÷" };
-const KEYS = ["7", "8", "9", "4", "5", "6", "1", "2", "3", "-", "0", "."];
 
 function Auth({ onToken }: { onToken: (t: string) => void }) {
   const [isNew, setIsNew] = useState(false);
@@ -46,83 +44,99 @@ function Auth({ onToken }: { onToken: (t: string) => void }) {
   );
 }
 
+function Avatar({ name, live }: { name: string; live?: boolean }) {
+  return <span className={live ? "avatar live" : "avatar"}>{name.slice(0, 2).toUpperCase()}</span>;
+}
+
+function Duel({ duel, myName }: { duel: ReturnType<typeof useDuel>; myName: string }) {
+  const [answer, setAnswer] = useState("");
+  const [seconds, setSeconds] = useState(0);
+  const q = duel.question!;
+
+  useEffect(() => setAnswer(""), [q.id, duel.wrong]);
+  useEffect(() => {
+    const id = setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    duel.submit(answer);
+  }
+
+  return (
+    <main className="duel">
+      <header>
+        <div className="player"><Avatar name={myName} /><span>{myName}<b>{duel.mine}</b></span></div>
+        <time>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</time>
+        <div className="player right"><Avatar name="Rival" /><span>Rival<b>{duel.theirs}</b></span></div>
+      </header>
+      <div className="problem">
+        <span>{q.opration1}</span>
+        <span><small>{SIGNS[q.sign]}</small> {q.opration2}</span>
+      </div>
+      <form onSubmit={submit}>
+        <label htmlFor="answer">{duel.wrong && !answer ? "Not quite, try again" : "Type your answer"}</label>
+        <input id="answer" autoFocus autoComplete="off" inputMode="decimal" value={answer}
+          onChange={(e) => setAnswer(e.target.value.replace(/[^0-9.-]/g, ""))} />
+        <div className="actions">
+          <button type="button" onClick={() => setAnswer((a) => (a.startsWith("-") ? a.slice(1) : "-" + a))}>±</button>
+          <button className="primary" disabled={duel.pending}>Enter</button>
+        </div>
+      </form>
+    </main>
+  );
+}
+
 function Game({ token, me, onLogout }: { token: string; me: Me; onLogout: () => void }) {
   const duel = useDuel(token, me.id);
-  const [answer, setAnswer] = useState("");
-  const q = duel.question;
+  if (duel.phase === "playing" && duel.question) return <Duel duel={duel} myName={me.username} />;
 
-  useEffect(() => setAnswer(""), [q?.id, duel.wrong]);
+  const wins = (me.gameMembers ?? []).filter((g) => g.Status === "won").length;
+  const rivals = duel.online.filter((u) => u.id !== me.id);
 
-  const press = (key: string) => setAnswer((a) => (a + key).slice(0, 8));
-  const erase = () => setAnswer((a) => a.slice(0, -1));
-  const enter = () => duel.submit(answer);
-
-  useEffect(() => {
-    if (duel.phase !== "playing") return;
-    const onKey = (e: KeyboardEvent) => {
-      if (KEYS.includes(e.key)) press(e.key);
-      else if (e.key === "Backspace") erase();
-      else if (e.key === "Enter") {
-        e.preventDefault();
-        enter();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
-
-  if (duel.phase === "playing" && q)
-    return (
-      <main>
-        {[["You", duel.mine], ["Rival", duel.theirs]].map(([name, n]) => (
-          <label className="track" key={name}>
-            <span>{name}</span>
-            <progress value={n} max={TOTAL} />
-            <span>{n}/{TOTAL}</span>
-          </label>
-        ))}
-        <h2>{q.opration1} {SIGNS[q.sign]} {q.opration2}</h2>
-        <output key={duel.wrong} className={duel.wrong && !answer ? "shake" : ""}>{answer || "?"}</output>
-        <p>{q.sign === "DIVISION" ? "Use 2 decimals if needed" : "\u00a0"}</p>
-        <div className="pad">
-          {KEYS.map((k) => <button key={k} onClick={() => press(k)}>{k}</button>)}
-          <button onClick={erase} aria-label="Delete">⌫</button>
-          <button className="primary wide" onClick={enter} disabled={duel.pending}>Enter</button>
-        </div>
-      </main>
-    );
-
-  const games = me.gameMembers ?? [];
   return (
     <main>
       <header>
-        <b>{me.username}</b>
+        <div className="people">
+          <figure><Avatar name={me.username} /><figcaption>You</figcaption></figure>
+          {rivals.map((u) => (
+            <figure key={u.id}><Avatar name={u.name} live /><figcaption>{u.name}</figcaption></figure>
+          ))}
+        </div>
         <button onClick={onLogout}>Log out</button>
       </header>
-      {duel.phase === "over" ? (
-        <>
-          <h1>{duel.result}<small>You solved {duel.mine}, your rival {duel.theirs}.</small></h1>
-          <button className="primary" onClick={duel.play} disabled={!duel.connected}>Play again</button>
-        </>
-      ) : duel.phase === "searching" ? (
-        <>
-          <h1>Finding a rival<small>The duel starts when someone joins.</small></h1>
-          <button onClick={duel.leave}>Cancel</button>
-        </>
-      ) : (
-        <>
-          <h1>{games.filter((g) => g.Status === "won").length} wins<small>from {games.length} games</small></h1>
-          {duel.challenge && <p role="status">A player is waiting for a duel.</p>}
-          <button className="primary" onClick={duel.play} disabled={!duel.connected}>
-            {duel.challenge ? "Accept duel" : "Play"}
-          </button>
-          {!duel.connected && (
-            <button onClick={duel.leave}>Disconnected. Reconnect</button>
-          )}
-        </>
+
+      <section className="card">
+        <h2>Win goal</h2>
+        <p>Reach 7 duel wins</p>
+        <div className="goal">
+          <progress value={Math.min(wins, 7)} max={7} />
+          <b>{Math.min(wins, 7)}/7</b>
+        </div>
+      </section>
+
+      {duel.phase === "over" && (
+        <section className="card" role="status">
+          <h2>{duel.result}</h2>
+          <p>You solved {duel.mine}, your rival {duel.theirs}.</p>
+        </section>
       )}
-      <h3>Online now</h3>
-      <ul>{duel.online.map((u) => <li key={u.id}>{u.name}</li>)}</ul>
+
+      {duel.phase === "searching" ? (
+        <section className="card" role="status">
+          <h2>Finding a rival…</h2>
+          <p>The duel starts when someone joins.</p>
+          <button onClick={duel.leave}>Cancel</button>
+        </section>
+      ) : (
+        <button className="card mode" onClick={duel.play} disabled={!duel.connected}>
+          <span className="tag">Math</span>
+          <strong>1v1 Math<br />Duel</strong>
+          <span className="sub">{duel.challenge ? "A player is waiting. Join now" : "Race a live opponent"}</span>
+        </button>
+      )}
+      {!duel.connected && <button onClick={duel.leave}>Disconnected. Reconnect</button>}
     </main>
   );
 }
