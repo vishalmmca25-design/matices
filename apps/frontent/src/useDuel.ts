@@ -45,13 +45,16 @@ export function useDuel(token: string, myId: string) {
         setState((s) => ({ ...s, question: payload.question, mine: s.mine + 1, pending: false }));
       if (type === "WRONG_ANSWER") setState((s) => ({ ...s, wrong: s.wrong + 1, pending: false }));
       if (type === "OPPONENT_PROGRESS") setState((s) => ({ ...s, theirs: payload.solved }));
-      if (type === "GAME_OVER")
+      if (type === "GAME_OVER") {
+        const scores: { id: string; score: number }[] = payload.scores;
         setState((s) => ({
           ...s,
           phase: "over",
-          result: payload.winnerId === myId ? "You won" : "You lost",
-          mine: payload.winnerId === myId ? s.mine + 1 : s.mine,
+          result: payload.winnerId === null ? "Draw" : payload.winnerId === myId ? "You won" : "You lost",
+          mine: scores.find((p) => p.id === myId)?.score ?? 0,
+          theirs: scores.find((p) => p.id !== myId)?.score ?? 0,
         }));
+      }
       if (type === "OPPONENT_LEFT") setState((s) => ({ ...s, phase: "over", result: "Opponent left" }));
     };
     return () => {
@@ -72,7 +75,7 @@ export function useDuel(token: string, myId: string) {
       setState({ ...initial, phase: "searching" });
       send("PLAY_GAME", {});
     },
-    // the server has no cancel message, so reconnecting leaves the queue
+    
     leave() {
       setState(initial);
       setAttempt((a) => a + 1);

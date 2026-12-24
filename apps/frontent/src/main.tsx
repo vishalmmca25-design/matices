@@ -50,12 +50,12 @@ function Avatar({ name, live }: { name: string; live?: boolean }) {
 
 function Duel({ duel, myName }: { duel: ReturnType<typeof useDuel>; myName: string }) {
   const [answer, setAnswer] = useState("");
-  const [seconds, setSeconds] = useState(0);
+  const [seconds, setSeconds] = useState(60);
   const q = duel.question!;
 
   useEffect(() => setAnswer(""), [q.id, duel.wrong]);
   useEffect(() => {
-    const id = setInterval(() => setSeconds((s) => s + 1), 1000);
+    const id = setInterval(() => setSeconds((s) => Math.max(s - 1, 0)), 1000);
     return () => clearInterval(id);
   }, []);
 
@@ -130,13 +130,17 @@ function Game({ token, me, onLogout }: { token: string; me: Me; onLogout: () => 
           <button onClick={duel.leave}>Cancel</button>
         </section>
       ) : (
+        
         <button className="card mode" onClick={duel.play} disabled={!duel.connected}>
           <span className="tag">Math</span>
           <strong>1v1 Math<br />Duel</strong>
           <span className="sub">{duel.challenge ? "A player is waiting. Join now" : "Race a live opponent"}</span>
         </button>
+
+        
       )}
       {!duel.connected && <button onClick={duel.leave}>Disconnected. Reconnect</button>}
+      
     </main>
   );
 }

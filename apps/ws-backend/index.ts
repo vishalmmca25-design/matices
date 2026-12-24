@@ -44,7 +44,7 @@ function finishGame(genId: string) {
 
 wss.on("connection", async (socket, req) => {
     const ws = socket as ExtendedWs;
-    // https://url.com?token
+    // https://url.com?token=YOUR_TOKEN
     const token = req.url?.split("?token=")[1];
 
     if (!token) {
@@ -159,7 +159,6 @@ wss.on("connection", async (socket, req) => {
 
             // also rejects users who are not in this game
             if (!existingGame || currentQuestionIndex === undefined) {
-                ws.close();
                 return;
             }
 
@@ -192,32 +191,17 @@ wss.on("connection", async (socket, req) => {
             const nextQuestion = storedQuestions[nextIndex];
             currentquestion.set(key, nextIndex);
 
-            existingGame.members.forEach((mem) => {
-                if (!nextQuestion) {
-                    // first player to finish all questions wins
-                    mem.ws.send(JSON.stringify({
-                        type: "GAME_OVER",
-                        payload: { genId, winnerId: user.id }
-                    }));
-                    currentquestion.delete(`game:${genId}.user:${mem.id}`);
-                } else if (mem.id === user.id) {
-                    mem.ws.send(JSON.stringify({
-                        type: "NEXT_QUESTION",
-                        payload: { genId, question: hideAnswer(nextQuestion) }
-                    }));
-                } else {
-                    mem.ws.send(JSON.stringify({
-                        type: "OPPONENT_PROGRESS",
-                        payload: { genId, userId: user.id, solved: nextIndex }
-                    }));
-                }
-            });
-
             if (!nextQuestion) {
-                existingGame.status = "completed";
-                games.delete(genId);
-                allquestion.delete(genId);
+                finishGame(genId);
+                return;
             }
+
+            existingGame.members.forEach((mem) => {
+                const message = mem.id === user.id
+                    ? { type: "NEXT_QUESTION", payload: { genId, question: hideAnswer(nextQuestion) } }
+                    : { type: "OPPONENT_PROGRESS", payload: { genId, userId: user.id, solved: nextIndex } };
+                mem.ws.send(JSON.stringify(message));
+            });
         }
     });
 
