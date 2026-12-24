@@ -5,7 +5,7 @@
   "private": true,
   "scripts": {
     "typecheck": "bun check",
-    "genrate": "bunx prisma generate",
+    "generate": "bunx prisma generate",
     "migrate": "bunx prisma migrate dev",
     "studio": "bunx prisma studio"
   },
