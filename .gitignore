@@ -36,3 +36,22 @@ yarn-error.log*
 # Misc
 .DS_Store
 *.pem
+
+# Terraform working folder
+.terraform/
+
+# State files (contain secrets, including your private key)
+*.tfstate
+*.tfstate.*
+
+# Saved plans and variable files
+*.tfplan
+*.tfvars
+*.tfvars.json
+
+# Private keys
+*.pem
+
+# Crash logs
+crash.log
+crash.*.log

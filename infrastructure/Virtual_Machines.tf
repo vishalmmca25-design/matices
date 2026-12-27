@@ -100,17 +100,7 @@ resource "azurerm_linux_virtual_machine" "vm" {
     version   = "latest"
   }
 
-  custom_data = base64encode(<<-SCRIPT
-    #!/bin/bash
-    apt-get update
-    apt-get install -y fontconfig openjdk-21-jre
-    mkdir -p /etc/apt/keyrings
-    wget -O /etc/apt/keyrings/jenkins-keyring.asc https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key
-    echo "deb [signed-by=/etc/apt/keyrings/jenkins-keyring.asc] https://pkg.jenkins.io/debian-stable binary/" > /etc/apt/sources.list.d/jenkins.list
-    apt-get update
-    apt-get install -y jenkins
-  SCRIPT
-  )
+  custom_data = base64encode(replace(file("${path.module}/install_tools.sh"), "\r\n", "\n"))
 }
 
 output "jenkins_url" {
