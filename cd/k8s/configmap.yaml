@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: matices-config
+  namespace: matices
+data:
+  NODE_ENV: "production"

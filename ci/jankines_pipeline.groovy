@@ -5,14 +5,14 @@ pipeline {
         GIT_URL    = 'https://github.com/vishalmmca25-design/matices.git'
         GIT_BRANCH = 'main'
 
-        // Becomes v1.0.1, v1.0.2 ... change 1.0 for a new release
+      
         IMAGE_TAG = "v1.0.${BUILD_NUMBER}"
 
         WEBSOCKET_IMAGE = 'vishalmajhi/matiks-websocket-server'
         SERVER_IMAGE    = 'vishalmajhi/matiks-server'
         FRONTEND_IMAGE  = 'vishalmajhi/matiks-frontent'
 
-        // Change these to match the file names in your docker folder
+        
         WEBSOCKET_FILE = 'docker/web-backend/dockerfile'
         SERVER_FILE    = 'docker/http-backend/dockerfile'
         FRONTEND_FILE  = 'docker/frontent/dockerfile'

@@ -19,10 +19,10 @@ const sendOnlineUsers = () => {
     });
 };
 const GAME_MS = 60_000;
-
+ //genid==gameid
 function finishGame(genId: string) {
     const game = games.get(genId);
-    if (!game) return; // already ended, or a player left
+    if (!game) return; 
 
     const scores = game.members.map((mem) => ({
         id: mem.id,
